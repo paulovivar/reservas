@@ -1,0 +1,19 @@
+name: reservas
+services:
+  postgres:
+    image: postgres:17
+    environment:
+      POSTGRES_USER: reservas
+      POSTGRES_PASSWORD: reservas
+      POSTGRES_DB: reservas
+    ports:
+      - '127.0.0.1:5433:5432'
+    volumes:
+      - reservas-data:/var/lib/postgresql/data
+    healthcheck:
+      test: ['CMD-SHELL', 'pg_isready -U reservas -d reservas -h 127.0.0.1']
+      interval: 2s
+      timeout: 3s
+      retries: 30
+volumes:
+  reservas-data:

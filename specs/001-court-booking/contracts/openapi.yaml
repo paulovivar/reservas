@@ -2,6 +2,10 @@ openapi: 3.1.0
 info:
   title: API de Reserva de Canchas de Fútbol
   version: 1.0.0
+  description: >-
+    Los errores HTTP 4xx ajenos al dominio conservan su estado y usan el código VALIDATION_ERROR con
+    el cuerpo Error: 404 si la ruta no existe y 413 si el cuerpo supera el límite del servidor
+    (100 kB). Aplican a todas las operaciones.
 servers:
   - url: /api
 security:

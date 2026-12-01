@@ -16,6 +16,10 @@ registro de npm el 2026-12-01; su compatibilidad conjunta se confirma al instala
 - **Alternatives considered**: TypeScript 7.0 (fuera del rango de Nest CLI); Jest + ts-jest
   (`ts-jest` exige TypeScript <7 y sería un segundo framework de pruebas).
 
+- **Comprobado al implementar (2026-12-01)**: las versiones instalan, compilan y prueban juntas. El
+  contenedor publica PostgreSQL en 127.0.0.1:5433, porque 5432 puede estar ocupado por otra
+  instalación local.
+
 ## R2. Prevención de colisiones
 
 - **Decision**: Transacción `READ COMMITTED` con dos consultas previas (¿el usuario ya reservó ese

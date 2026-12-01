@@ -90,7 +90,7 @@ db/
 backend/
 ├── src/
 │   ├── main.ts
-│   ├── app.module.ts
+│   ├── *.module.ts          # raíz de composición: único cableado de capas
 │   ├── domain/              # funciones puras (bloques, fechas) y errores de dominio
 │   ├── application/         # casos de uso y puertos (Clock, repositorios)
 │   ├── infrastructure/      # TypeORM, sesiones, scrypt, reloj del sistema
@@ -117,5 +117,5 @@ dependencias apuntan hacia adentro: `presentation` e `infrastructure` → `appli
 
 | Violation | Why Needed | Simpler Alternative Rejected Because |
 |-----------|------------|-------------------------------------|
-| HTTP 404 y 429, no enumerados en el Principio IV | 404 oculta si una reserva ajena existe; 429 es el código semántico del bloqueo (FR-020). Se lee la lista como códigos mínimos, no exhaustivos; confirmado por el usuario el 2026-12-01 | 400/401 serían posibles pero no semánticos, y 401 se confundiría con credenciales incorrectas |
+| HTTP 404, 413 y 429, no enumerados en el Principio IV | 413 es el código semántico de un cuerpo demasiado grande; 404 oculta si una reserva ajena existe; 429 es el código semántico del bloqueo (FR-020). Se lee la lista como códigos mínimos, no exhaustivos; confirmado por el usuario el 2026-12-01 para 404 y 429 | 400/401 serían posibles pero no semánticos, y 401 se confundiría con credenciales incorrectas |
 | `package.json` propio en `/db` | Las migraciones y la semilla deben vivir en `/db` y necesitan TypeORM y `pg` | Resolverlas desde `/backend` acopla su compilación a la del backend |

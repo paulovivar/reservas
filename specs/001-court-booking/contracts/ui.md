@@ -25,12 +25,13 @@ acción también. Con sesión, la cabecera ofrece "Mis Reservas" y "Cerrar sesi�
   y se recarga la grilla.
 - **Cancelar**: solo si `cancellable`; pide confirmación y luego recarga las listas.
 - **Listas**: cada ítem muestra cancha, fecha y hora. Sin reservas: "Aún no tienes reservas".
+  Con una sola lista vacía: "No tienes reservas futuras" o "No tienes reservas pasadas".
 
 ## Mensajes (FR-013, FR-019)
 
 | Código | HTTP | Mensaje |
 |---|---|---|
-| `VALIDATION_ERROR` | 400 | Revisa los datos ingresados |
+| `VALIDATION_ERROR` | 400; 404 si la ruta no existe; 413 si el cuerpo es demasiado grande | Revisa los datos ingresados |
 | `INVALID_COURT` | 400 | La cancha seleccionada no existe |
 | `PAST_BLOCK` | 400 | No puedes reservar un horario que ya pasó |
 | `DATE_OUT_OF_RANGE` (fecha posterior al máximo) | 400 | Solo puedes reservar hasta 7 días por adelantado |

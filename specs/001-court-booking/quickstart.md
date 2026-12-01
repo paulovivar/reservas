@@ -8,7 +8,7 @@ Guía para ejecutar y comprobar la funcionalidad **una vez implementada**. Detal
 
 - Node.js 26 y npm
 - Docker Desktop **en ejecución**
-- Puertos libres: 5432 (PostgreSQL), 3000 (backend), 5173 (frontend)
+- Puertos libres: 5433 (PostgreSQL), 3000 (backend), 5173 (frontend)
 
 ## Preparación
 

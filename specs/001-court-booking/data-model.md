@@ -47,8 +47,8 @@ El primero también sirve a la consulta de la grilla y el segundo a "Mis Reserva
 
 ### Validación al crear, en orden
 
-1. Cancha del catálogo → `INVALID_COURT` (400).
-2. Fecha válida y hora `HH:00`, sin campos adicionales → `VALIDATION_ERROR` (400).
+1. Fecha válida y hora `HH:00`, sin campos adicionales → `VALIDATION_ERROR` (400).
+2. Cancha del catálogo → `INVALID_COURT` (400).
 3. El bloque no ha iniciado → `PAST_BLOCK` (400).
 4. Fecha ≤ hoy + 7 días → `DATE_OUT_OF_RANGE` (400).
 5. El usuario está libre en ese horario → `USER_SLOT_TAKEN` (409).
