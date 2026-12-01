@@ -1,0 +1,337 @@
+openapi: 3.1.0
+info:
+  title: API de Reserva de Canchas de Fútbol
+  version: 1.0.0
+servers:
+  - url: /api
+security:
+  - sessionCookie: []
+paths:
+  /auth/register:
+    post:
+      summary: Registrar una cuenta e iniciar sesión (FR-001, FR-002)
+      security: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/RegisterRequest'
+      responses:
+        '201':
+          $ref: '#/components/responses/CurrentUser'
+        '400':
+          description: VALIDATION_ERROR
+          $ref: '#/components/responses/Error'
+        '409':
+          description: EMAIL_TAKEN
+          $ref: '#/components/responses/Error'
+  /auth/login:
+    post:
+      summary: Iniciar sesión (FR-003, FR-020)
+      security: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/LoginRequest'
+      responses:
+        '200':
+          $ref: '#/components/responses/CurrentUser'
+        '400':
+          description: VALIDATION_ERROR
+          $ref: '#/components/responses/Error'
+        '401':
+          description: INVALID_CREDENTIALS
+          $ref: '#/components/responses/Error'
+        '429':
+          description: TOO_MANY_ATTEMPTS
+          $ref: '#/components/responses/Error'
+  /auth/logout:
+    post:
+      summary: Cerrar sesión; idempotente (FR-003)
+      security: []
+      responses:
+        '204':
+          description: Sesión cerrada
+  /auth/me:
+    get:
+      summary: Usuario de la sesión activa
+      responses:
+        '200':
+          $ref: '#/components/responses/CurrentUser'
+        '401':
+          description: UNAUTHENTICATED
+          $ref: '#/components/responses/Error'
+  /courts:
+    get:
+      summary: Listar las 5 canchas; pública (FR-006)
+      security: []
+      responses:
+        '200':
+          description: Las 5 canchas, ordenadas por id
+          content:
+            application/json:
+              schema:
+                type: array
+                minItems: 5
+                maxItems: 5
+                items:
+                  $ref: '#/components/schemas/Court'
+  /courts/{courtId}/availability:
+    get:
+      summary: Grilla de 24 bloques (FR-004, FR-007, FR-008, FR-009)
+      parameters:
+        - name: courtId
+          in: path
+          required: true
+          schema:
+            type: integer
+            minimum: 1
+            maximum: 5
+        - name: date
+          in: query
+          description: Entre hoy y hoy + 7 días. Si se omite, es hoy en la zona del club.
+          schema:
+            type: string
+            format: date
+      responses:
+        '200':
+          description: Disponibilidad
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Availability'
+        '400':
+          description: VALIDATION_ERROR, INVALID_COURT o DATE_OUT_OF_RANGE
+          $ref: '#/components/responses/Error'
+        '401':
+          description: UNAUTHENTICATED
+          $ref: '#/components/responses/Error'
+  /reservations:
+    get:
+      summary: Reservas propias (FR-005, FR-015, FR-016, FR-018)
+      responses:
+        '200':
+          description: Futuras en orden ascendente; historial en orden descendente
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [upcoming, history]
+                properties:
+                  upcoming:
+                    type: array
+                    items:
+                      $ref: '#/components/schemas/Reservation'
+                  history:
+                    type: array
+                    items:
+                      $ref: '#/components/schemas/Reservation'
+        '401':
+          description: UNAUTHENTICATED
+          $ref: '#/components/responses/Error'
+    post:
+      summary: Crear una reserva (FR-010 a FR-014)
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/CreateReservationRequest'
+      responses:
+        '201':
+          description: Reserva creada
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Reservation'
+        '400':
+          description: VALIDATION_ERROR, INVALID_COURT, PAST_BLOCK o DATE_OUT_OF_RANGE
+          $ref: '#/components/responses/Error'
+        '401':
+          description: UNAUTHENTICATED
+          $ref: '#/components/responses/Error'
+        '409':
+          description: USER_SLOT_TAKEN o COURT_TAKEN, en ese orden de precedencia
+          $ref: '#/components/responses/Error'
+  /reservations/{reservationId}:
+    delete:
+      summary: Cancelar una reserva propia no iniciada (FR-005, FR-017)
+      description: La fila se conserva con estado cancelado.
+      parameters:
+        - name: reservationId
+          in: path
+          required: true
+          schema:
+            type: string
+            format: uuid
+      responses:
+        '204':
+          description: Reserva cancelada
+        '400':
+          description: VALIDATION_ERROR
+          $ref: '#/components/responses/Error'
+        '401':
+          description: UNAUTHENTICATED
+          $ref: '#/components/responses/Error'
+        '404':
+          description: RESERVATION_NOT_FOUND (inexistente, ajena o ya cancelada)
+          $ref: '#/components/responses/Error'
+        '409':
+          description: RESERVATION_STARTED
+          $ref: '#/components/responses/Error'
+components:
+  securitySchemes:
+    sessionCookie:
+      type: apiKey
+      in: cookie
+      name: reservas.sid
+  responses:
+    CurrentUser:
+      description: Usuario con sesión activa
+      content:
+        application/json:
+          schema:
+            type: object
+            required: [id, email]
+            properties:
+              id:
+                type: string
+                format: uuid
+              email:
+                type: string
+                format: email
+    Error:
+      description: Error con mensaje en español, sin detalles técnicos
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/Error'
+  schemas:
+    RegisterRequest:
+      type: object
+      additionalProperties: false
+      required: [email, password]
+      properties:
+        email:
+          type: string
+          format: email
+          maxLength: 254
+        password:
+          type: string
+          minLength: 8
+    LoginRequest:
+      type: object
+      additionalProperties: false
+      required: [email, password]
+      properties:
+        email:
+          type: string
+          format: email
+          maxLength: 254
+        password:
+          type: string
+          minLength: 1
+    Court:
+      type: object
+      required: [id, name]
+      properties:
+        id:
+          type: integer
+        name:
+          type: string
+          enum: [Cancha Azogues, Cancha Cuenca, Cancha Biblian, Cancha Cañar, Cancha Loja]
+    Availability:
+      type: object
+      required: [courtId, date, minDate, maxDate, blocks]
+      properties:
+        courtId:
+          type: integer
+        date:
+          type: string
+          format: date
+        minDate:
+          type: string
+          format: date
+          description: Hoy en la zona del club
+        maxDate:
+          type: string
+          format: date
+          description: minDate + 7 días
+        blocks:
+          type: array
+          minItems: 24
+          maxItems: 24
+          items:
+            type: object
+            required: [startTime, endTime, status, started]
+            properties:
+              startTime:
+                type: string
+                examples: ['14:00']
+              endTime:
+                type: string
+                examples: ['15:00', '24:00']
+              status:
+                type: string
+                enum: [available, reserved]
+                description: Estado real, también en bloques pasados
+              started:
+                type: boolean
+                description: Si es true, se atenúa en gris y no se puede seleccionar
+    CreateReservationRequest:
+      type: object
+      additionalProperties: false
+      required: [courtId, date, startTime]
+      properties:
+        courtId:
+          type: integer
+        date:
+          type: string
+          format: date
+        startTime:
+          type: string
+          pattern: '^([01][0-9]|2[0-3]):00$'
+    Reservation:
+      type: object
+      required: [id, courtName, date, startTime, endTime, cancellable]
+      properties:
+        id:
+          type: string
+          format: uuid
+        courtName:
+          type: string
+        date:
+          type: string
+          format: date
+        startTime:
+          type: string
+        endTime:
+          type: string
+        cancellable:
+          type: boolean
+    Error:
+      type: object
+      additionalProperties: false
+      required: [code, message]
+      properties:
+        code:
+          type: string
+          enum:
+            - VALIDATION_ERROR
+            - INVALID_COURT
+            - PAST_BLOCK
+            - DATE_OUT_OF_RANGE
+            - UNAUTHENTICATED
+            - INVALID_CREDENTIALS
+            - RESERVATION_NOT_FOUND
+            - EMAIL_TAKEN
+            - USER_SLOT_TAKEN
+            - COURT_TAKEN
+            - RESERVATION_STARTED
+            - TOO_MANY_ATTEMPTS
+            - INTERNAL_ERROR
+        message:
+          type: string

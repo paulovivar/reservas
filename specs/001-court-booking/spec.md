@@ -257,7 +257,8 @@ que el bloque aparece "Disponible" en la grilla.
 
 ## Assumptions
 
-- Todos los horarios se interpretan en la zona horaria local del club (una sola zona horaria).
+- Todos los horarios se interpretan en la zona horaria local del club: Ecuador continental
+  (`America/Guayaquil`, UTC−5 sin horario de verano). Confirmado por el usuario el 2026-12-01.
 - El bloque en curso cuenta como transcurrido: no se puede reservar ni cancelar.
 - Una persona sin sesión puede ver la lista de las 5 canchas, pero no la grilla de
   disponibilidad ni las acciones de reserva ("disponibilidad completa" solo con sesión).
