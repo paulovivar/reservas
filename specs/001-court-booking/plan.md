@@ -9,8 +9,12 @@
 Aplicación web para registrarse, consultar la disponibilidad de 5 canchas fijas en bloques de
 1 hora, reservar sin colisiones y gestionar las reservas propias. Frontend React y API NestJS con
 sesiones en servidor. La regla crítica combina una transacción con dos índices únicos parciales en
-PostgreSQL: uno por cancha y bloque, otro por usuario y bloque. Todas las reglas de tiempo se
-evalúan en el servidor con la hora local del club.
+PostgreSQL: uno por cancha y bloque, otro por usuario y bloque. Cada usuario tiene como máximo una
+reserva no terminada por cancha; como depende de la hora, se garantiza bloqueando la fila del
+usuario durante la creación (research R11), sin migración. El horario de reservas es 07:00–24:00 (17
+bloques), definido en una sola constante del dominio y reforzado en la base (research R12). Tras
+reservar, la página de cancha confirma con los datos de la respuesta, sin cambios en la API
+(research R13). Todas las reglas de tiempo se evalúan en el servidor con la hora local del club.
 
 ## Technical Context
 
@@ -34,7 +38,7 @@ bloque con exactamente 1 éxito (SC-003)
 **Constraints**: Zona `America/Guayaquil` (research R3); sesión de 24 h por inactividad;
 sin servicios externos; mensajes en español
 
-**Scale/Scope**: 5 canchas × 24 bloques × 8 días = 960 bloques reservables; 5 vistas y 9 operaciones.
+**Scale/Scope**: 5 canchas × 17 bloques × 8 días = 680 bloques reservables; 5 vistas y 9 operaciones.
 La spec no fija usuarios concurrentes; se dimensiona para un solo club
 
 ## Constitution Check
@@ -44,7 +48,7 @@ La spec no fija usuarios concurrentes; se dimensiona para un solo club
 | Principio | Cómo se cumple | Antes | Después |
 |---|---|---|---|
 | I. Catálogo Cerrado | Semilla en `/db` y `CHECK` de 5 ids; API de canchas de solo lectura; cancha desconocida → 400 | PASS | PASS |
-| II. Prevención de Colisiones | Validación + `INSERT` en transacción; índices únicos parciales; 409; `HH:00` obligatorio; pruebas de concurrencia en PostgreSQL real | PASS | PASS |
+| II. Prevención de Colisiones | Validación + `INSERT` en transacción; índices únicos parciales; 409; `HH:00` obligatorio; horario 07:00–24:00 con 400 fuera de él y `CHECK` 7–23; pruebas de concurrencia en PostgreSQL real. El límite por cancha (no es una colisión de cancha) se serializa por usuario | PASS | PASS |
 | III. Autenticación Obligatoria | Guard de sesión en disponibilidad y reservas; 401; toda consulta filtra por el usuario de la sesión | PASS | PASS |
 | IV. Errores y HTTP Semántico | Filtro global `{ code, message }` sin trazas; catálogo único de mensajes; 404 y 429 adicionales | PASS con justificación | PASS con justificación |
 | V. Simplicidad | Cuatro carpetas de capas; sin librerías de estado, calendario ni hash; solo lo que pide la spec | PASS | PASS |
@@ -118,4 +122,5 @@ dependencias apuntan hacia adentro: `presentation` e `infrastructure` → `appli
 | Violation | Why Needed | Simpler Alternative Rejected Because |
 |-----------|------------|-------------------------------------|
 | HTTP 404, 413 y 429, no enumerados en el Principio IV | 413 es el código semántico de un cuerpo demasiado grande; 404 oculta si una reserva ajena existe; 429 es el código semántico del bloqueo (FR-020). Se lee la lista como códigos mínimos, no exhaustivos; confirmado por el usuario el 2026-12-01 para 404 y 429 | 400/401 serían posibles pero no semánticos, y 401 se confundiría con credenciales incorrectas |
+| Límite por cancha garantizado por la aplicación, no por un índice | "No terminada" depende de la hora actual; ningún índice ni restricción lo expresa sin una tarea que cambie estados (research R11) | Un índice `(user_id, court_id)` bloquearía para siempre las canchas ya jugadas; un trigger usaría otro reloj |
 | `package.json` propio en `/db` | Las migraciones y la semilla deben vivir en `/db` y necesitan TypeORM y `pg` | Resolverlas desde `/backend` acopla su compilación a la del backend |

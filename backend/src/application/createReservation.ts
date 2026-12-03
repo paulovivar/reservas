@@ -16,7 +16,7 @@ export class CreateReservation {
     const court = await findCourt(this.courts, slot.courtId);
     const now = toClubTime(this.clock.now());
     assertBookable({ date: slot.date, hour: slot.startHour }, now);
-    const id = await this.reservations.create(userId, slot);
+    const id = await this.reservations.create(userId, slot, now);
     return toReservationView({ ...slot, id, courtName: court.name }, now);
   }
 }

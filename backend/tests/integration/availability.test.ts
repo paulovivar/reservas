@@ -40,9 +40,14 @@ it('muestra hoy por defecto, con 24 bloques y los límites del calendario', asyn
     date: '2026-12-01',
     minDate: '2026-12-01',
     maxDate: '2026-12-08',
+    myReservation: null,
   });
-  expect(res.body.blocks).toHaveLength(24);
-  expect(res.body.blocks[14]).toEqual({
+  expect(res.body.blocks).toHaveLength(17);
+  expect(res.body.blocks[0].startTime).toBe('07:00');
+  const at = (time: string) =>
+    res.body.blocks.find((block: { startTime: string }) => block.startTime === time);
+  expect(at('06:00')).toBeUndefined();
+  expect(at('14:00')).toEqual({
     startTime: '14:00',
     endTime: '15:00',
     status: 'available',
@@ -64,6 +69,36 @@ it('marca solo las reservas activas de esa cancha y fecha', async () => {
   const res = await availability('1/availability?date=2026-12-02').expect(200);
   const reserved = res.body.blocks.filter((block: { status: string }) => block.status === 'reserved');
   expect(reserved.map((block: { startTime: string }) => block.startTime)).toEqual(['10:00']);
+});
+
+const insertFor = (owner: string, court: number, date: string, hour: number, status = 'active') =>
+  t.db.query(
+    `INSERT INTO reservation (user_id, court_id, date, start_hour, status) VALUES ($1, $2, $3, $4, $5)`,
+    [owner, court, date, hour, status],
+  );
+const mine = async (date = '2026-12-01') =>
+  (await availability(`1/availability?date=${date}`).expect(200)).body.myReservation;
+
+it('indica la reserva propia no terminada en esa cancha, en cualquier fecha', async () => {
+  await insertFor(userId, 1, '2026-12-03', 18);
+  const expected = { date: '2026-12-03', startTime: '18:00', endTime: '19:00' };
+  expect(await mine('2026-12-01')).toEqual(expected);
+  expect(await mine('2026-12-05')).toEqual(expected);
+});
+
+it('incluye la reserva en curso y no la terminada', async () => {
+  await insertFor(userId, 1, '2026-12-01', 14);
+  expect(await mine()).toEqual({ date: '2026-12-01', startTime: '14:00', endTime: '15:00' });
+  t.clock.current = new Date('2026-12-01T20:00:00Z');
+  expect(await mine()).toBeNull();
+});
+
+it('ignora canceladas, otras canchas y otros usuarios', async () => {
+  const other = await t.createUser();
+  await insertFor(userId, 1, '2026-12-03', 18, 'cancelled');
+  await insertFor(userId, 2, '2026-12-03', 18);
+  await insertFor(other.id, 1, '2026-12-03', 19);
+  expect(await mine()).toBeNull();
 });
 
 it.each([

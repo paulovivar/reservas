@@ -101,16 +101,16 @@ primero y deben fallar antes de implementar.
 
 ## Phase 4: User Story 2 - Consultar disponibilidad y reservar un bloque (Priority: P1) 🎯 MVP
 
-**Goal**: Elegir cancha y fecha, ver 24 bloques y reservar sin colisiones
+**Goal**: Elegir cancha y fecha, ver 24 bloques y reservar sin colisiones (24 bloques: reemplazado por Phase 9)
 
 **Independent Test**: Reservar un bloque futuro y verlo "Reservado" con otro usuario
 
 ### Tests for User Story 2 ⚠️
 
-- [X] T039 [P] [US2] Probar las funciones puras de bloques (24 bloques, fin `24:00`, `HH:00`, orden de validaciones temporales) en `backend/tests/unit/slots.test.ts`
-- [X] T040 [P] [US2] Probar canchas y disponibilidad (5 canchas públicas en orden; 401 sin sesión; 24 bloques; estado real con `started`; hoy por defecto; fecha pasada, hoy + 8 y cancha 6 → 400) en `backend/tests/integration/availability.test.ts`
-- [X] T041 [P] [US2] Probar la creación (201; consecutivas; `10:30`, bloque pasado, bloque en curso, hoy + 8, fecha inexistente, campo `endTime` y cancha 6 → 400; 401; hoy + 7 válido; cancelada se puede volver a reservar) en `backend/tests/integration/createReservation.test.ts`
-- [X] T042 [P] [US2] Probar las colisiones (50 usuarios simultáneos → 1 × 201, 49 × 409 `COURT_TAKEN` y 1 fila activa; un usuario en dos canchas a la vez → 1 × 201 y 1 × 409 `USER_SLOT_TAKEN`; repetir la propia reserva → `USER_SLOT_TAKEN`; los índices rechazan un `INSERT` directo) en `backend/tests/integration/collisions.test.ts`
+- [X] T039 [P] [US2] Probar las funciones puras de bloques (24 bloques, fin `24:00`, `HH:00`, orden de validaciones temporales) en `backend/tests/unit/slots.test.ts` (24 bloques: reemplazado por Phase 9)
+- [X] T040 [P] [US2] Probar canchas y disponibilidad (5 canchas públicas en orden; 401 sin sesión; 24 bloques; estado real con `started`; hoy por defecto; fecha pasada, hoy + 8 y cancha 6 → 400) en `backend/tests/integration/availability.test.ts` (24 bloques: reemplazado por Phase 9)
+- [X] T041 [P] [US2] Probar la creación (201; consecutivas; `10:30`, bloque pasado, bloque en curso, hoy + 8, fecha inexistente, campo `endTime` y cancha 6 → 400; 401; hoy + 7 válido; cancelada se puede volver a reservar) en `backend/tests/integration/createReservation.test.ts` (regla de consecutivas y precedencia: reemplazada por T070–T071)
+- [X] T042 [P] [US2] Probar las colisiones (50 usuarios simultáneos → 1 × 201, 49 × 409 `COURT_TAKEN` y 1 fila activa; un usuario en dos canchas a la vez → 1 × 201 y 1 × 409 `USER_SLOT_TAKEN`; repetir la propia reserva → `USER_SLOT_TAKEN`; los índices rechazan un `INSERT` directo) en `backend/tests/integration/collisions.test.ts` (regla de consecutivas y precedencia: reemplazada por T070–T071)
 - [X] T043 [P] [US2] Probar la grilla (etiquetas, gris no seleccionable, límites del calendario, confirmación, 409 con recarga) en `frontend/tests/court.test.tsx`
 
 ### Implementation for User Story 2
@@ -263,3 +263,107 @@ Base → US1 (acceso) → US2 (MVP) → US3 (Mis Reservas) → Polish.
 - [X] T067 Eliminar las importaciones de `infrastructure` en `backend/src/presentation/` (`auth/auth.controller.ts`, `auth/auth.module.ts`, `reservations/reservations.module.ts`), moviendo el cableado de módulos a la raíz de composición, sin cambiar el comportamiento y con todas las pruebas en verde per plan: Structure Decision (contradicts)
 - [ ] T068 Cronometrar con una persona el registro y la primera reserva (menos de 2 minutos) y registrar ese resultado y el de SC-002 en `specs/001-court-booking/quickstart.md` per T066, SC-001 (partial)
 - [X] T069 Documentar en `specs/001-court-booking/contracts/openapi.yaml` y `specs/001-court-booking/contracts/ui.md` la respuesta de rutas inexistentes (404) y cuerpos demasiado grandes (413), decidir su código de error y probar el 413 en `backend/tests/integration/errors.test.ts` per plan: contracts, Constitution IV (partial)
+
+## Phase 8: User Story 2 - Cambio: una reserva por cancha (Priority: P1)
+
+**Goal**: Aplicar la clarificación 2026-12-02: como máximo una reserva no cancelada y no terminada
+por cancha y usuario (FR-014), con aviso y bloqueo en la grilla (FR-021). Sin migración.
+
+**Independent Test**: Con una reserva no terminada en una cancha, reservar esa cancha en otra
+fecha se rechaza con `USER_COURT_TAKEN` y su grilla muestra el aviso; otra cancha a otra hora se
+puede reservar; tras cancelar, o cuando termina la hora, la cancha vuelve a estar disponible.
+
+### Tests for the change ⚠️
+
+- [X] T070 [P] [US2] En `backend/tests/integration/createReservation.test.ts`, reemplazar "permite reservas consecutivas independientes" por: consecutiva en la misma cancha → 409 `USER_COURT_TAKEN` con "Ya tienes una reserva en esta cancha. Cancélala para hacer una nueva"; misma cancha otro día → 409; otra cancha a otra hora → 201. Separar "el siguiente bloque de hoy y el último día del horizonte" en dos canchas distintas. Agregar: tras cancelar → 201; reserva a las 14:00 con reloj a las 14:20 → la cancha sigue bloqueada; con reloj a las 15:00 → 201
+- [X] T071 [P] [US2] En `backend/tests/integration/collisions.test.ts`, esperar `USER_COURT_TAKEN` al repetir la propia reserva; agregar 10 reservas simultáneas del mismo usuario en la misma cancha a horas distintas → 1 × 201 y 9 × 409 `USER_COURT_TAKEN`, con 1 fila activa; y precedencia: si el usuario tiene una reserva en la cancha 1 y otro usuario ocupa la cancha 1 a las 19:00, reservar la cancha 1 a las 19:00 → `USER_COURT_TAKEN`
+- [X] T072 [P] [US2] En `backend/tests/integration/availability.test.ts`, probar `myReservation`: `null` sin reservas; `{ date, startTime, endTime }` al consultar cualquier fecha si hay una reserva propia no terminada en esa cancha; `null` si está cancelada, ya terminó, es de otra cancha o es de otro usuario
+- [X] T073 [P] [US2] En `frontend/tests/court.test.tsx`, agregar `myReservation: null` al helper `grid` y probar que con `myReservation` aparece el aviso "Ya tienes una reserva en esta cancha (2026-12-03, 18:00–19:00). Cancélala en Mis Reservas para hacer una nueva" con enlace a `/mis-reservas`, todos los bloques quedan deshabilitados y conservan "Disponible"/"Reservado"; y que un 409 `USER_COURT_TAKEN` al confirmar muestra su mensaje
+
+### Implementation for the change
+
+- [X] T074 [US2] Agregar `USER_COURT_TAKEN` (409, "Ya tienes una reserva en esta cancha. Cancélala para hacer una nueva") en `backend/src/domain/errors.ts`
+- [X] T075 [US2] En `backend/src/application/ports/reservations.ts`, hacer que `create` reciba `now: ClubTime` y documente los tres conflictos en orden, y agregar `activeOnCourt(userId, courtId, now): Promise<Slot | null>` (reserva `active` con `(date, start_hour) >= ahora`)
+- [X] T076 [US2] En `backend/src/infrastructure/persistence/reservation.repository.ts`, iniciar la transacción de `create` con `SELECT id FROM app_user WHERE id = $1 FOR UPDATE`, comprobar en orden `USER_COURT_TAKEN` (cancha propia no terminada), `USER_SLOT_TAKEN` y `COURT_TAKEN`, reclasificar un `23505` con el mismo orden (research.md R11) e implementar `activeOnCourt`
+- [X] T077 [US2] Pasar `now` a `create` en `backend/src/application/createReservation.ts` y devolver `myReservation` (`{ date, startTime, endTime }` o `null`) en `backend/src/application/getAvailability.ts`
+- [X] T078 [US2] Agregar `myReservation` al tipo de `frontend/src/hooks/useAvailability.ts`; en `frontend/src/pages/CourtPage.tsx` mostrar el aviso con enlace a `/mis-reservas` (contracts/ui.md) y en `frontend/src/components/SlotGrid.tsx` aceptar una propiedad que deshabilite todos los bloques sin cambiar sus etiquetas
+- [X] T079 Ejecutar pruebas, tipos y compilaciones de `backend/` y `frontend/`, y el paso 4 de la validación manual de `specs/001-court-booking/quickstart.md`
+
+**Checkpoint**: La regla de una reserva por cancha funciona y el resto de las pruebas sigue en verde
+
+### Dependencies (Phase 8)
+
+- T070–T073 primero; deben fallar por la regla nueva, no por errores de compilación.
+- T074 → T075 → T076 → T077 en serie (cada una usa la anterior); T078 depende solo del contrato.
+- T079 al final.
+
+```bash
+Task: "T070 createReservation.test.ts"
+Task: "T071 collisions.test.ts"
+Task: "T072 availability.test.ts"
+Task: "T073 frontend/tests/court.test.tsx"
+```
+
+## Phase 9: User Story 2 - Cambio: horario de reservas 07:00–24:00 (Priority: P1)
+
+**Goal**: Aplicar la clarificación 2026-12-03 y la constitución 2.0.0: la grilla tiene 17 bloques
+(07:00–08:00 … 23:00–24:00) y una reserva antes de las 07:00 se rechaza con
+`OUTSIDE_BOOKING_HOURS` (FR-008, FR-022, research.md R12).
+
+**Independent Test**: La grilla de cualquier fecha muestra 17 bloques, el primero 07:00–08:00;
+reservar a las 06:00 responde 400 con "Solo se puede reservar de 07:00 a 24:00"; un `INSERT`
+directo con `start_hour = 6` lo rechaza la base.
+
+### Tests for the change ⚠️
+
+- [X] T080 [P] [US2] En `backend/tests/unit/slots.test.ts`, esperar de `buildBlocks` 17 bloques, de `07:00`–`08:00` a `23:00`–`24:00`, y localizar los bloques por `startTime` en vez de por índice; probar que `assertBookable` rechaza `06:00` y `00:00` con `OUTSIDE_BOOKING_HOURS` y mensaje "Solo se puede reservar de 07:00 a 24:00", también hoy a las 05:00 con el reloj a las 14:20 (gana sobre `PAST_BLOCK`) y a hoy + 8 a las 00:00 (gana sobre `DATE_OUT_OF_RANGE`)
+- [X] T081 [US2] En `backend/tests/integration/availability.test.ts` (después de T072, mismo archivo), esperar 17 bloques con el primero `07:00` y buscar el bloque de las 14:00 por `startTime` en vez de `blocks[14]`
+- [X] T082 [US2] En `backend/tests/integration/createReservation.test.ts` (después de T070, mismo archivo), buscar el bloque reservado por `startTime` en vez de `blocks[14]`; cambiar el caso `{ date: '2026-12-09', startTime: '00:00' }` a `'07:00'` para que siga probando `DATE_OUT_OF_RANGE`; agregar `05:00` y `06:00` → 400 `OUTSIDE_BOOKING_HOURS` sin crear filas, y `07:00` de mañana → 201
+- [X] T083 [US2] En `backend/tests/integration/collisions.test.ts` (después de T071, mismo archivo), agregar a "la base rechaza por sí sola" un `INSERT` directo con `start_hour = 6` que falla con `ck_reservation_start_hour`
+- [X] T084 [US2] En `frontend/tests/court.test.tsx` (después de T073, mismo archivo), generar en el helper `grid` 17 bloques desde las 07:00, esperar 17 botones y ningún bloque `06:00`, y cambiar el bloque reservado `05:00–06:00` del caso de fecha por `08:00–09:00`
+
+### Implementation for the change
+
+- [X] T085 [US2] Agregar `OUTSIDE_BOOKING_HOURS` (400, "Solo se puede reservar de 07:00 a 24:00") en `backend/src/domain/errors.ts` (después de T074, mismo archivo)
+- [X] T086 [US2] En `backend/src/domain/slots.ts`, definir una sola constante de horario (apertura 7, cierre 24), generar con ella los bloques de `buildBlocks` y hacer que `assertBookable` rechace con `OUTSIDE_BOOKING_HOURS` un inicio antes de la apertura, antes de comprobar `PAST_BLOCK` y `DATE_OUT_OF_RANGE`; el DTO sigue aceptando `^([01][0-9]|2[0-3]):00$`
+- [X] T087 [P] [US2] Crear `db/migrations/0004BookingHours.ts`: `up` elimina `reservation_start_hour_check` y agrega `ck_reservation_start_hour CHECK (start_hour BETWEEN 7 AND 23) NOT VALID`; `down` lo revierte a `CHECK (start_hour BETWEEN 0 AND 23)`. Registrarla en `db/dataSource.ts` y ejecutar `npm --prefix db run migrate` y `npm --prefix db run migrate:test`
+- [X] T088 Ejecutar pruebas, tipos y compilaciones de `backend/` y `frontend/`, comprobar en el navegador que la grilla empieza a las 07:00 y ejecutar los pasos 2 y 4 de la validación manual de `specs/001-court-booking/quickstart.md`
+
+**Checkpoint**: El horario de 07:00 a 24:00 funciona junto con la regla de una reserva por cancha
+
+### Dependencies (Phase 9)
+
+- Phase 9 comparte archivos con Phase 8: T081–T085 van después de su par de Phase 8 (T072, T070, T071, T073, T074). Lo más simple es completar Phase 8 hasta T078 y luego Phase 9.
+- T080 y T087 no comparten archivos con nada pendiente y pueden adelantarse.
+- T085 → T086 en serie. El frontend no necesita código nuevo: dibuja los bloques que envía el servidor; T084 lo comprueba.
+- T079 y T088 pueden ejecutarse juntas, una sola vez, al final.
+
+```bash
+Task: "T080 backend/tests/unit/slots.test.ts"
+Task: "T087 db/migrations/0004BookingHours.ts"
+```
+
+## Phase 10: User Story 2 - Cambio: confirmación tras reservar (Priority: P1)
+
+**Goal**: Aplicar la clarificación 2026-12-03: tras reservar se muestra "Reserva confirmada: …" en
+verde en lugar del aviso, y el aviso de cancha reservada pasa a tono informativo (FR-010, FR-021,
+research.md R13). Solo frontend: la API ya devuelve la reserva creada.
+
+**Independent Test**: Reservar un bloque muestra "Reserva confirmada: Cancha (nombre), fecha,
+inicio–fin" sin ningún mensaje de error ni el aviso; al cambiar de fecha desaparece y aparece el
+aviso "Tu reserva en esta cancha: …".
+
+### Tests for the change ⚠️
+
+- [X] T089 [US2] En `frontend/tests/court.test.tsx`: en "reserva tras confirmar y recarga la grilla", responder al `POST` con una reserva real (`{ id, courtName: 'Cancha Azogues', date: '2026-12-01', startTime: '15:00', endTime: '16:00', cancellable: true }`), devolver la grilla recargada con `myReservation` de esa reserva y esperar "Reserva confirmada: Cancha Azogues, 2026-12-01, 15:00–16:00", sin `role="alert"` ni el texto "Tu reserva en esta cancha"; luego cambiar la fecha a `2026-12-03` y esperar que desaparezca la confirmación y aparezca el aviso. En la prueba del aviso, esperar "Tu reserva en esta cancha: 2026-12-03, 18:00–19:00. Para elegir otro horario, cancélala en Mis Reservas", con enlace a `/mis-reservas`
+
+### Implementation for the change
+
+- [X] T090 [US2] En `frontend/src/pages/CourtPage.tsx`, guardar en estado la reserva que devuelve `POST /reservations` y, mientras exista, mostrar en verde (`role="status"`) "Reserva confirmada: {courtName}, {date}, {startTime}–{endTime}" en lugar del aviso; borrarla al cambiar de fecha. Cambiar el aviso de FR-021 a "Tu reserva en esta cancha: {date}, {startTime}–{endTime}. Para elegir otro horario, cancélala en Mis Reservas", en ámbar, con enlace a `/mis-reservas` (contracts/ui.md)
+- [X] T091 Ejecutar pruebas, tipos y build de `frontend/`, y en el navegador reservar un bloque y comprobar la confirmación sin mensajes de error, y el aviso informativo al cambiar de fecha (paso 4 de `specs/001-court-booking/quickstart.md`)
+
+**Checkpoint**: Reservar muestra una confirmación clara; el aviso ya no se lee como un error
+
+### Dependencies (Phase 10)
+
+T089 → T090 → T091, en serie: T089 y T090 dependen del mismo comportamiento y T091 verifica ambos.

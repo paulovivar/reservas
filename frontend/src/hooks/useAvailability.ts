@@ -14,6 +14,8 @@ export interface Availability {
   date: string;
   minDate: string;
   maxDate: string;
+  /** Reserva propia no terminada en esta cancha: si existe, no se puede seleccionar ningún bloque. */
+  myReservation: { date: string; startTime: string; endTime: string } | null;
   blocks: Block[];
 }
 

@@ -20,6 +20,67 @@ registro de npm el 2026-12-01; su compatibilidad conjunta se confirma al instala
   contenedor publica PostgreSQL en 127.0.0.1:5433, porque 5432 puede estar ocupado por otra
   instalación local.
 
+## R11. Una reserva por cancha (FR-014, FR-021; clarificación 2026-12-02)
+
+- **Decision**: Dentro de la transacción de creación, antes de las consultas previas, se bloquea
+  la fila del usuario con `SELECT ... FROM app_user WHERE id = $1 FOR UPDATE`. Así las reservas de
+  un mismo usuario se crean en serie y la consulta "¿tiene una reserva activa y no terminada en esta
+  cancha?" es fiable. Los índices de R2 se mantienen. Sin migración.
+- **Orden de comprobación** (spec, casos límite): cancha del usuario → `USER_COURT_TAKEN`, horario
+  del usuario → `USER_SLOT_TAKEN`, cancha ocupada → `COURT_TAKEN`. La reclasificación tras un
+  `23505` usa el mismo orden.
+- **"No terminada"**: `(date, start_hour) >= ahora` con el reloj del club (R3). La reserva en curso
+  cuenta; la del historial no.
+- **Rationale**: La regla depende de la hora actual, así que ningún índice la expresa: un
+  `UNIQUE (user_id, court_id) WHERE status = 'active'` impediría para siempre volver a reservar una
+  cancha ya jugada, porque las reservas pasadas siguen `active`. El bloqueo afecta solo a peticiones
+  simultáneas del mismo usuario y no puede causar interbloqueos: cada transacción bloquea una sola
+  fila de usuario, siempre la suya y siempre primero.
+- **Límite aceptado**: esta regla la garantiza la aplicación, no la base; un `INSERT` directo en SQL
+  podría saltársela. La garantía de la constitución (Principio II) es sobre colisiones de cancha y
+  sigue en la base con `ux_reservation_court_slot`.
+- **Alternatives considered**: índice parcial por `(user_id, court_id)` (incorrecto, ver arriba);
+  trigger en PostgreSQL con `now()` (usaría el reloj de la base y no el puerto `Clock` que usan las
+  pruebas); estado `finished` actualizado por una tarea programada (proceso extra y una ventana en
+  que el estado no coincide con la hora); `SERIALIZABLE` (obliga a reintentos).
+
+## R13. Confirmación tras reservar (FR-010, FR-021; clarificación 2026-12-03)
+
+- **Decision**: La página de cancha guarda en su estado la reserva recién creada, que ya devuelve
+  el `201` de `POST /reservations` (cancha, fecha, inicio–fin). Mientras exista, muestra en verde
+  "Reserva confirmada: …" en lugar del aviso informativo de FR-021. Se borra al cambiar de fecha o al
+  salir de la página; al volver, `myReservation` produce el aviso. La grilla se recarga igual que
+  antes y queda bloqueada por `myReservation`.
+- **Rationale**: Usar la respuesta del `POST` evita pedir otra vez la reserva y muestra exactamente
+  lo que se guardó. Es estado de una sola pantalla: no requiere contexto global ni cambios en la API.
+  Confirmación y aviso usan estilos distintos (verde frente a ámbar) porque el problema reportado fue
+  que el aviso se leía como un error justo después de reservar.
+- **Alternatives considered**: conservar la confirmación en la URL o en `sessionStorage` (la spec
+  pide mostrarla solo hasta cambiar de fecha o salir); redirigir a "Mis Reservas" (descartado en la
+  clarificación); un campo nuevo en la respuesta de disponibilidad (el servidor no sabe qué se acaba
+  de reservar en esa pantalla).
+
+## R12. Horario de reservas 07:00–24:00 (FR-008, FR-022; constitución 2.0.0)
+
+- **Decision**: El horario vive en una sola constante del dominio (apertura 7, cierre 24). La
+  grilla y la validación derivan de ella: 17 bloques, de 07:00–08:00 a 23:00–24:00. Una reserva que
+  empieza antes de las 07:00 se rechaza con el código nuevo `OUTSIDE_BOOKING_HOURS` (400, "Solo se
+  puede reservar de 07:00 a 24:00"), comprobado antes que `PAST_BLOCK`. En la base, una migración
+  reemplaza `reservation_start_hour_check` (0–23) por `ck_reservation_start_hour` (7–23) con
+  `NOT VALID`.
+- **Rationale**: Con una sola constante, un cambio futuro de horario toca un archivo. El código
+  propio da el mensaje exacto de la spec; reutilizar `VALIDATION_ERROR` daría "Revisa los datos
+  ingresados". Va antes de `PAST_BLOCK` porque un intento a las 05:00 de hoy, por la tarde, debe
+  explicar el horario (spec, caso límite "Madrugada"). La restricción en la base mantiene la regla
+  aunque se escriba por otra vía, y `NOT VALID` la aplica solo a filas nuevas: el 2026-12-03 no hay
+  reservas antes de las 07:00, pero una base con datos anteriores migraría sin fallar.
+- **Reservas anteriores fuera de horario**: si existieran, siguen en "Mis Reservas" y cuentan para
+  los límites; la grilla no las muestra porque no tiene esos bloques.
+- **Alternatives considered**: horario configurable por variable de entorno (la spec fija un solo
+  horario; sería código sin uso, Principio V); mostrar la madrugada como "Cerrado" (descartado en la
+  clarificación); validar solo en la aplicación (la base aceptaría horas fuera de rango); cambiar el
+  patrón de `startTime` a 07–23 en el DTO (daría `VALIDATION_ERROR`, no el mensaje de la spec).
+
 ## R2. Prevención de colisiones
 
 - **Decision**: Transacción `READ COMMITTED` con dos consultas previas (¿el usuario ya reservó ese
@@ -28,10 +89,10 @@ registro de npm el 2026-12-01; su compatibilidad conjunta se confirma al instala
   Una violación `23505` hace rollback y se traduce a 409.
 - **Rationale**: Cumple el Principio II. Como los bloques son fijos, dos reservas chocan solo si
   coinciden exactamente, y basta un índice único. Los parciales permiten re-reservar lo cancelado.
-- **Mensaje determinista**: si se violan ambas reglas (el usuario repite su propia reserva), gana
-  "Ya tienes una reserva en este horario". PostgreSQL informa una sola restricción, así que tras el
-  rollback se consulta de nuevo: primero la regla del usuario, luego la de la cancha. Si ninguna
-  aparece (se canceló entretanto), se usa el nombre de la restricción violada.
+- **Mensaje determinista**: si se violan varias reglas, se informa una sola, en el orden de R11
+  (cancha del usuario → horario del usuario → cancha ocupada). PostgreSQL informa una sola
+  restricción, así que tras el rollback se consulta de nuevo en ese orden. Si ninguna aparece (se
+  canceló entretanto), se usa el nombre de la restricción violada.
 - **Alternatives considered**: `EXCLUDE USING gist` (innecesaria con bloques fijos);
   `SERIALIZABLE` (obliga a reintentos); bloqueo pesimista (no hay fila que bloquear si está libre).
 

@@ -85,7 +85,7 @@ paths:
                   $ref: '#/components/schemas/Court'
   /courts/{courtId}/availability:
     get:
-      summary: Grilla de 24 bloques (FR-004, FR-007, FR-008, FR-009)
+      summary: Grilla de 17 bloques, de 07:00 a 24:00 (FR-004, FR-007, FR-008, FR-009, FR-022)
       parameters:
         - name: courtId
           in: path
@@ -152,13 +152,13 @@ paths:
               schema:
                 $ref: '#/components/schemas/Reservation'
         '400':
-          description: VALIDATION_ERROR, INVALID_COURT, PAST_BLOCK o DATE_OUT_OF_RANGE
+          description: VALIDATION_ERROR, INVALID_COURT, OUTSIDE_BOOKING_HOURS, PAST_BLOCK o DATE_OUT_OF_RANGE
           $ref: '#/components/responses/Error'
         '401':
           description: UNAUTHENTICATED
           $ref: '#/components/responses/Error'
         '409':
-          description: USER_SLOT_TAKEN o COURT_TAKEN, en ese orden de precedencia
+          description: USER_COURT_TAKEN, USER_SLOT_TAKEN o COURT_TAKEN, en ese orden de precedencia
           $ref: '#/components/responses/Error'
   /reservations/{reservationId}:
     delete:
@@ -249,7 +249,7 @@ components:
           enum: [Cancha Azogues, Cancha Cuenca, Cancha Biblian, Cancha Cañar, Cancha Loja]
     Availability:
       type: object
-      required: [courtId, date, minDate, maxDate, blocks]
+      required: [courtId, date, minDate, maxDate, myReservation, blocks]
       properties:
         courtId:
           type: integer
@@ -264,10 +264,26 @@ components:
           type: string
           format: date
           description: minDate + 7 días
+        myReservation:
+          description: >-
+            Reserva activa y no terminada del usuario en esta cancha, en cualquier fecha (FR-021).
+            Si no es null, ningún bloque se puede seleccionar.
+          oneOf:
+            - type: 'null'
+            - type: object
+              required: [date, startTime, endTime]
+              properties:
+                date:
+                  type: string
+                  format: date
+                startTime:
+                  type: string
+                endTime:
+                  type: string
         blocks:
           type: array
-          minItems: 24
-          maxItems: 24
+          minItems: 17
+          maxItems: 17
           items:
             type: object
             required: [startTime, endTime, status, started]
@@ -326,12 +342,14 @@ components:
           enum:
             - VALIDATION_ERROR
             - INVALID_COURT
+            - OUTSIDE_BOOKING_HOURS
             - PAST_BLOCK
             - DATE_OUT_OF_RANGE
             - UNAUTHENTICATED
             - INVALID_CREDENTIALS
             - RESERVATION_NOT_FOUND
             - EMAIL_TAKEN
+            - USER_COURT_TAKEN
             - USER_SLOT_TAKEN
             - COURT_TAKEN
             - RESERVATION_STARTED

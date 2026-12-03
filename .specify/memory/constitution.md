@@ -1,28 +1,22 @@
 <!--
 Sync Impact Report
 ==================
-Version change: (plantilla sin versionar) → 1.0.0
-Bump rationale: Ratificación inicial; todos los placeholders se reemplazan por contenido del
-proyecto, incorporando las decisiones confirmadas por el usuario antes del primer commit.
+Version change: 1.0.0 → 2.0.0
+Bump rationale: MAJOR. Se redefine de forma incompatible el Principio II: el horario de reservas
+pasa de 24 bloques diarios (00:00–24:00) a 17 (07:00–24:00); reservas antes válidas entre 00:00 y
+07:00 ahora se rechazan. Origen: clarificación de spec 001-court-booking, sesión 2026-12-03.
 
-Principios definidos:
-- [PRINCIPLE_1_NAME] → I. Catálogo Cerrado de Canchas
-- [PRINCIPLE_2_NAME] → II. Prevención de Colisiones (NO NEGOCIABLE)
-- [PRINCIPLE_3_NAME] → III. Autenticación Obligatoria
-- [PRINCIPLE_4_NAME] → IV. Errores Amigables y HTTP Semántico
-- [PRINCIPLE_5_NAME] → V. Simplicidad y Cero Código Sombra
+Principios modificados:
+- II. Prevención de Colisiones (NO NEGOCIABLE): "24 bloques por día (00:00–01:00 … 23:00–24:00)"
+  → "17 bloques por día (07:00–08:00 … 23:00–24:00)" y rechazo con HTTP 400 fuera de ese horario.
 
-Secciones añadidas:
-- Stack Tecnológico y Estructura (antes [SECTION_2_NAME])
-- Estilo de Código y Flujo SDD (antes [SECTION_3_NAME])
-- Governance (completada)
-
+Secciones añadidas: ninguna
 Secciones eliminadas: ninguna
 
-Decisiones confirmadas por el usuario:
-- Clases: libres en backend; funcional obligatorio en frontend.
-- Bloques: fijos de 1 hora, alineados a HH:00, reloj de 24 h.
-- Double-booking: transacción + restricción en PostgreSQL (atómico).
+Impacto pendiente:
+- specs/001-court-booking: plan.md, research.md, data-model.md, contracts/ y quickstart.md aún
+  describen 24 bloques; actualizar con /speckit-plan y /speckit-tasks.
+- Código: dominio, pruebas y restricción CHECK de start_hour (0–23) asumen 24 bloques.
 
 Templates dependientes: no modificados (leen la constitución en tiempo de ejecución).
 TODOs diferidos: ninguno.
@@ -57,9 +51,10 @@ Es la regla crítica del sistema.
 - Un intento de reservar un horario ocupado MUST responder HTTP 409 y la UI MUST mostrar un
   mensaje como "La cancha ya fue reservada en este horario".
 - Los horarios MUST expresarse en formato de 24 horas (00:00–23:59).
-- Las reservas MUST ocupar bloques fijos de 1 hora que inician en punto (HH:00); cada cancha
-  dispone de 24 bloques por día (00:00–01:00 … 23:00–24:00). Se MUST rechazar con HTTP 400
-  toda reserva cuyo inicio no esté alineado a la hora o cuya duración no sea de 1 hora.
+- Las reservas MUST ocupar bloques fijos de 1 hora que inician en punto (HH:00). El horario de
+  reservas es de 07:00 a 24:00: cada cancha dispone de 17 bloques por día (07:00–08:00 …
+  23:00–24:00). Se MUST rechazar con HTTP 400 toda reserva que empiece antes de las 07:00, cuyo
+  inicio no esté alineado a la hora o cuya duración no sea de 1 hora.
 - Toda funcionalidad que cree o modifique reservas MUST incluir pruebas que demuestren el
   rechazo de reservas solapadas.
 
@@ -139,4 +134,4 @@ traduzca errores de forma determinista.
 - **Cumplimiento**: Toda revisión de código y todo `plan.md` MUST verificar el cumplimiento
   de los principios; cualquier desviación MUST quedar justificada por escrito o rechazarse.
 
-**Version**: 1.0.0 | **Ratified**: 2026-11-19 | **Last Amended**: 2026-11-19
+**Version**: 2.0.0 | **Ratified**: 2026-11-19 | **Last Amended**: 2026-12-03

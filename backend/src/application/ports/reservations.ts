@@ -22,8 +22,13 @@ export interface CourtRepository {
 
 export interface ReservationRepository {
   takenHours(courtId: number, date: string): Promise<number[]>;
-  /** Valida y escribe de forma atómica. Lanza USER_SLOT_TAKEN o COURT_TAKEN. Devuelve el id. */
-  create(userId: string, slot: Slot): Promise<string>;
+  /**
+   * Valida y escribe de forma atómica; devuelve el id. Lanza, en este orden de precedencia:
+   * USER_COURT_TAKEN (reserva propia no terminada en esa cancha), USER_SLOT_TAKEN, COURT_TAKEN.
+   */
+  create(userId: string, slot: Slot, now: ClubTime): Promise<string>;
+  /** Reserva activa del usuario en la cancha cuyo bloque no ha terminado, o null. */
+  activeOnCourt(userId: string, courtId: number, now: ClubTime): Promise<Slot | null>;
   /** Reservas activas del usuario, por fecha y hora ascendentes. */
   listActive(userId: string): Promise<Reservation[]>;
   /** Cancela solo si es propia, está activa y no ha iniciado; devuelve si lo hizo. */

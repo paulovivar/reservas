@@ -22,10 +22,13 @@ export class TypeOrmReservationRepository implements ReservationRepository {
     return rows.map(({ startHour }) => startHour);
   }
 
-  async create(userId: string, slot: Slot): Promise<string> {
+  async create(userId: string, slot: Slot, now: ClubTime): Promise<string> {
     try {
       return await this.dataSource.transaction('READ COMMITTED', async (manager) => {
-        const conflict = await this.findConflict(manager, userId, slot);
+        // Serializa las reservas de este usuario: el límite por cancha depende de la hora y
+        // ningún índice lo garantiza (research.md R11).
+        await manager.query('SELECT id FROM app_user WHERE id = $1 FOR UPDATE', [userId]);
+        const conflict = await this.findConflict(manager, userId, slot, now);
         if (conflict) throw new DomainError(conflict);
         const result = await manager.insert(ReservationEntity, { userId, ...slot });
         return result.identifiers[0].id as string;
@@ -34,11 +37,15 @@ export class TypeOrmReservationRepository implements ReservationRepository {
       const constraint = violatedUnique(error);
       if (constraint === undefined) throw error;
       // PostgreSQL informa una sola restricción; se reclasifica para dar siempre el mismo mensaje.
-      const conflict = await this.findConflict(this.dataSource.manager, userId, slot);
+      const conflict = await this.findConflict(this.dataSource.manager, userId, slot, now);
       throw new DomainError(
         conflict ?? (constraint === 'ux_reservation_user_slot' ? 'USER_SLOT_TAKEN' : 'COURT_TAKEN'),
       );
     }
+  }
+
+  activeOnCourt(userId: string, courtId: number, now: ClubTime): Promise<Slot | null> {
+    return this.notEnded(this.dataSource.manager, userId, courtId, now).getOne();
   }
 
   listActive(userId: string): Promise<Reservation[]> {
@@ -67,11 +74,27 @@ export class TypeOrmReservationRepository implements ReservationRepository {
     });
   }
 
+  /** Reservas activas del usuario en la cancha cuyo bloque no ha terminado. */
+  private notEnded(manager: EntityManager, userId: string, courtId: number, now: ClubTime) {
+    return manager
+      .createQueryBuilder(ReservationEntity, 'r')
+      .select(['r.courtId', 'r.date', 'r.startHour'])
+      .where("r.user_id = :userId AND r.court_id = :courtId AND r.status = 'active'", {
+        userId,
+        courtId,
+      })
+      .andWhere('(r.date, r.start_hour) >= (:date, :hour)', now)
+      .orderBy('r.date')
+      .addOrderBy('r.start_hour');
+  }
+
   private async findConflict(
     manager: EntityManager,
     userId: string,
     { courtId, date, startHour }: Slot,
+    now: ClubTime,
   ): Promise<ErrorCode | undefined> {
+    if (await this.notEnded(manager, userId, courtId, now).getExists()) return 'USER_COURT_TAKEN';
     const active = { date, startHour, status: 'active' as const };
     if (await manager.existsBy(ReservationEntity, { ...active, userId })) return 'USER_SLOT_TAKEN';
     if (await manager.existsBy(ReservationEntity, { ...active, courtId })) return 'COURT_TAKEN';

@@ -32,29 +32,38 @@ operaciones de escritura desde la aplicación.
 | `user_id` | `uuid` | NOT NULL, FK → `app_user.id` |
 | `court_id` | `smallint` | NOT NULL, FK → `court.id` |
 | `date` | `date` | NOT NULL, fecha local del club |
-| `start_hour` | `smallint` | NOT NULL, `CHECK (start_hour BETWEEN 0 AND 23)` |
+| `start_hour` | `smallint` | NOT NULL, `CHECK (start_hour BETWEEN 7 AND 23)` (`ck_reservation_start_hour`, `NOT VALID`; antes 0–23) |
 | `status` | `varchar(10)` | NOT NULL, `'active'` por defecto, `CHECK (status IN ('active','cancelled'))` |
 | `created_at` | `timestamptz` | NOT NULL, `now()` |
 
-El fin no se guarda: siempre es `start_hour + 1` (FR-012); la hora 23 termina a las 24:00.
+El fin no se guarda: siempre es `start_hour + 1` (FR-012); la hora 23 termina a las 24:00. El
+horario de reservas es 07:00–24:00: 17 bloques por día (FR-022, research R12).
 
 | Índice | Definición | Regla |
 |---|---|---|
 | `ux_reservation_court_slot` | UNIQUE `(court_id, date, start_hour)` WHERE `status = 'active'` | FR-011 |
 | `ux_reservation_user_slot` | UNIQUE `(user_id, date, start_hour)` WHERE `status = 'active'` | FR-014 |
 
-El primero también sirve a la consulta de la grilla y el segundo a "Mis Reservas".
+El primero también sirve a la consulta de la grilla y el segundo a "Mis Reservas" y al límite
+por cancha.
+
+**Una reserva por cancha** (FR-014): un usuario no puede tener dos reservas `active` con
+`(date, start_hour) >= ahora` en la misma cancha. No tiene índice porque depende de la hora; se
+garantiza bloqueando la fila del usuario en `app_user` durante la creación (research R11).
 
 ### Validación al crear, en orden
 
 1. Fecha válida y hora `HH:00`, sin campos adicionales → `VALIDATION_ERROR` (400).
 2. Cancha del catálogo → `INVALID_COURT` (400).
-3. El bloque no ha iniciado → `PAST_BLOCK` (400).
-4. Fecha ≤ hoy + 7 días → `DATE_OUT_OF_RANGE` (400).
-5. El usuario está libre en ese horario → `USER_SLOT_TAKEN` (409).
-6. La cancha está libre → `COURT_TAKEN` (409).
+3. El bloque empieza a las 07:00 o después → `OUTSIDE_BOOKING_HOURS` (400).
+4. El bloque no ha iniciado → `PAST_BLOCK` (400).
+5. Fecha ≤ hoy + 7 días → `DATE_OUT_OF_RANGE` (400).
+6. El usuario no tiene una reserva no terminada en esa cancha → `USER_COURT_TAKEN` (409).
+7. El usuario está libre en ese horario → `USER_SLOT_TAKEN` (409).
+8. La cancha está libre → `COURT_TAKEN` (409).
 
-Los pasos 5 y 6 y el `INSERT` van en una transacción; los índices cubren la concurrencia.
+Los pasos 6 a 8 y el `INSERT` van en una transacción que primero bloquea la fila del usuario; los
+índices cubren la concurrencia entre usuarios distintos.
 
 ### Estados
 
